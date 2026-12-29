@@ -1,0 +1,2 @@
+python-telegram-bot[asyncio]>=21.0
+staypresent[prod]>=0.1.0
