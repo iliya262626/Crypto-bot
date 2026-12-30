@@ -4,37 +4,47 @@ from telegram import Update
 from telegram.ext import (
     ApplicationBuilder,
     MessageHandler,
+    CommandHandler,
     ContextTypes,
     filters,
 )
 
-# تنظیم لاگ‌ها
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     level=logging.INFO,
 )
 logger = logging.getLogger(__name__)
 
-# خواندن متغیرهای محیطی
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 ADMIN_ID = int(os.environ["ADMIN_ID"])
 
-# دیکشنری برای نگاشت شناسه پیام فورواردشده به ادمین -> آیدی چت کاربر
 pending_requests: dict[int, int] = {}
 
 THINKING_MSG = "⏳ تحلیل تا لحظاتی دیگر برای شما ارسال می‌شود، لطفاً صبور باشید 🌹"
 
+WELCOME_MSG = (
+    "👋 سلام! به ربات تحلیل رمزارز خوش آمدید.\n\n"
+    "🔹 برای دریافت تحلیل، نماد مورد نظر خود را ارسال کنید.\n"
+    "مثال:\n"
+    "• `BTC/USDT`\n"
+    "• `ETH/USDT`\n"
+    "• `BTC.D`\n\n"
+    "📊 تحلیل شما در کوتاه‌ترین زمان ممکن ارسال می‌شود."
+)
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """پیام خوش‌آمدگویی وقتی کاربر /start می‌زند."""
+    await update.message.reply_text(WELCOME_MSG, parse_mode="Markdown")
+
 
 async def handle_user_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """پیام کاربر (مثلاً BTC/USDT) را دریافت، به ادمین فوروارد و به کاربر پاسخ می‌دهد."""
     user_msg = update.message
     user_chat_id = user_msg.chat_id
     symbol = user_msg.text.strip()
 
-    # ۱) پاسخ فوری به کاربر
     await user_msg.reply_text(THINKING_MSG)
 
-    # ۲) فوروارد درخواست به ادمین همراه با آیدی عددی کاربر
     forwarded = await context.bot.send_message(
         chat_id=ADMIN_ID,
         text=(
@@ -46,7 +56,6 @@ async def handle_user_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         parse_mode="Markdown",
     )
 
-    # ۳) ذخیره نگاشت برای پیدا کردن کاربر هنگام Reply ادمین
     pending_requests[forwarded.message_id] = user_chat_id
     logger.info(
         f"درخواست از کاربر {user_chat_id} فوروارد شد. شناسه پیام ادمین: {forwarded.message_id}"
@@ -54,10 +63,8 @@ async def handle_user_message(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def handle_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """پاسخ (Reply) ادمین به پیام فورواردشده را برای کاربر مربوطه ارسال می‌کند."""
     msg = update.message
 
-    # فقط پیام‌های ادمین که Reply هستند پردازش شوند
     if msg.chat_id != ADMIN_ID or not msg.reply_to_message:
         return
 
@@ -83,7 +90,10 @@ async def handle_admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE)
 def main():
     app = ApplicationBuilder().token(BOT_TOKEN).build()
 
-    # هندلر پاسخ ادمین (باید اول ثبت شود)
+    # هندلر /start
+    app.add_handler(CommandHandler("start", start))
+
+    # هندلر پاسخ ادمین
     app.add_handler(
         MessageHandler(
             filters.TEXT & filters.REPLY & filters.Chat(ADMIN_ID),
